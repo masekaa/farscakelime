@@ -2,7 +2,7 @@ name: Saatlik Farsca Kelime Botu
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '5 * * * *'
   workflow_dispatch:
 
 # Dosya yazma (push) yetkisi için gerekli
