@@ -2,9 +2,12 @@ name: Saatlik Farsca Kelime Botu
 
 on:
   schedule:
-    # Her saat başı çalışır (UTC zaman dilimine göre)
     - cron: '0 * * * *'
-  workflow_dispatch: # Manuel test edebilmek için
+  workflow_dispatch:
+
+# Dosya yazma (push) yetkisi için gerekli
+permissions:
+  contents: write
 
 jobs:
   run-bot:
@@ -27,3 +30,10 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: python bot.py
+
+      - name: Yeni Kelimeyi Depoya Kaydet
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add gecmis_kelimeler.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Yeni kelime eklendi" && git push)
