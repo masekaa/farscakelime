@@ -24,7 +24,7 @@ def main():
     kelime_listesi = ", ".join(kelimeler)
     client = genai.Client(api_key=GEMINI_API_KEY)
 
-        prompt = f"""
+    prompt = f"""
     Bu hafta boyunca paylaşılan Farsça kelimeler şunlardır:
     [{kelime_listesi}]
 
