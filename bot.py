@@ -26,7 +26,7 @@ def main():
 
     client = genai.Client(api_key=GEMINI_API_KEY)
 
-        prompt = f"""
+    prompt = f"""
     Bana günlük hayatta sık kullanılan veya edebi değeri olan rastgele bir Farsça kelime seç.
     
     ÖNEMLİ KURAL 1: Aşağıdaki listede yer alan kelimeleri KESİNLİKLE seçme, tamamen farklı bir kelime bul:
