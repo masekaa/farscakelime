@@ -24,24 +24,32 @@ def main():
     kelime_listesi = ", ".join(kelimeler)
     client = genai.Client(api_key=GEMINI_API_KEY)
 
-    prompt = f"""
+        prompt = f"""
     Bu hafta boyunca paylaşılan Farsça kelimeler şunlardır:
     [{kelime_listesi}]
 
     Bu kelimeleri kullanarak Telegram'da okunaklı, motive edici ve öğretici bir **Haftalık Tekrar Özeti** hazırla.
-    Yanıtı Türkçe olarak şu bölümlerle oluştur:
+
+    KESİN YAZIM KURALLARI:
+    1. Tüm Farsça kelimeler, metinler, diyaloglar ve test şıklarındaki Farsça ifadeler YALNIZCA özgün Farsça alfabesi (الفبای فارسی) ile yazılmalıdır. Farsça metinlerde asla Latin alfabesi (Finglish) kullanma.
+    2. Okunuş bilgisi verdiğin yerlerde yalnızca Türkçe ses kurallarına uygun harfler kullan.
+
+    Yanıtı şu bölümlerle oluştur:
 
     📅 **Haftalık Farsça Kelime Özeti**
     
     📌 **Kelime Listesi ve Kısa Anlamları:**
-    (Listedeki kelimeleri gruplayarak veya madde madde kısa Türkçe karşılıklarıyla yaz)
+    - [Farsça Harflerle Kelime] ([Türkçe Harflerle Okunuşu]): [Türkçe anlamı]
 
     ✍️ **Haftanın Mini Hikayesi / Diyaloğu:**
-    (Bu kelimelerden en az 10-15 tanesini içeren kısa bir Farsça paragraf, okunuşu ve Türkçe çevirisi)
+    - **Farsça Metin:** [En az 10-15 kelimeyi içeren, tamamen Farsça harflerle yazılmış kısa hikaye/diyalog]
+    - **Okunuşu:** [Türkçe harflerle okunuşu]
+    - **Türkçe Çevirisi:** [Türkçe anlamı]
 
     🧠 **Hızlı Test (3 Soru):**
-    (Bu haftaki kelimelerden 3 kısa boşluk doldurma veya anlam eşleştirme sorusu; cevapları en altta spoiler veya ters/gizli şekilde ver)
+    (Bu haftaki kelimelerden 3 kısa boşluk doldurma veya anlam eşleştirme sorusu; Farsça kısımları Farsça harflerle yaz ve cevapları en altta ver)
     """
+
 
     response = client.models.generate_content(
         model="gemini-2.5-flash",
