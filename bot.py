@@ -26,22 +26,27 @@ def main():
 
     client = genai.Client(api_key=GEMINI_API_KEY)
 
-    prompt = f"""
+        prompt = f"""
     Bana günlük hayatta sık kullanılan veya edebi değeri olan rastgele bir Farsça kelime seç.
     
-    ÖNEMLİ KURAL: Aşağıdaki listede yer alan kelimeleri KESİNLİKLE seçme, tamamen farklı bir kelime bul:
+    ÖNEMLİ KURAL 1: Aşağıdaki listede yer alan kelimeleri KESİNLİKLE seçme, tamamen farklı bir kelime bul:
     [{yasakli_liste}]
 
-    Yanıtı Telegram'da okunaklı olacak şekilde, biçimi hiç bozmadan şu formatta ve Türkçe olarak ver:
+    ÖNEMLİ KURAL 2 (ALFABE VE YAZIM KURALI):
+    - Farsça kelime ve Farsça örnek cümle alanlarını KESİNLİKLE yalnızca özgün Farsça alfabesi (الفبای فارسی) ile yaz. Asla Latin harfleri (Finglish) kullanma.
+    - Okunuş kısımlarını ise Türk alfabesiyle (Türkçe ses değerlerine göre: örn. "ş", "ç", "h", "â", "î", "û" kullanarak) parantez içinde yaz.
 
-    🇮🇷 **Kelime:** [Farsça Yazılışı] ([Latin Harfleriyle Okunuşu])
+    Yanıtı Telegram'da okunaklı olacak şekilde, biçimi hiç bozmadan şu formatta ver:
+
+    🇮🇷 **Kelime:** [Sadece Farsça Harflerle Kelime] ([Türkçe Harflerle Okunuşu])
     📖 **Anlamı:** [Türkçe karşılığı]
     💡 **Kullanımı:** [Hangi durumlarda, nasıl kullanıldığına dair kısa bilgi]
     🗣️ **Örnek Cümle:** 
-    - [Farsça Cümle]
-    - [Okunuşu]
+    - [Sadece Farsça Harflerle Cümle]
+    - [Türkçe Harflerle Okunuşu]
     - [Türkçe Çevirisi]
     """
+
 
     response = client.models.generate_content(
         model="gemini-2.5-flash",
