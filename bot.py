@@ -56,7 +56,7 @@ def main():
         gecmise_ekle(secilen_kelime)
 
     # Telegram'a mesaj gönder (Not: URL'yi önceki adımdaki gerçek api.telegram.org/bot... formatıyla kullanın)
-    url = f"https://telegram.org{TELEGRAM_TOKEN}/sendMessage"
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = {
         "chat_id": CHAT_ID,
         "text": mesaj,
