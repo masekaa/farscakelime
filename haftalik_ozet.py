@@ -50,7 +50,7 @@ def main():
     mesaj = response.text
 
     # Telegram tek mesaj sınırı (4096 karakter) aşılırsa parçala
-    url = f"https://telegram.org{TELEGRAM_TOKEN}/sendMessage"
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     for i in range(0, len(mesaj), 4000):
         parca = mesaj[i:i + 4000]
         payload = {
