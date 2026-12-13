@@ -1,0 +1,29 @@
+name: Haftalik Farsca Kelime Ozeti
+
+on:
+  schedule:
+    # Her Pazar UTC 18:00 (Türkiye saati ile 21:00)
+    - cron: '0 18 * * 0'
+  workflow_dispatch: # Manuel test edebilmek için
+
+jobs:
+  send-summary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kodu Cek
+        uses: actions/checkout@v4
+
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kutuphaneleri Yukle
+        run: pip install -r requirements.txt
+
+      - name: Haftalik Ozeti Gonder
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: python haftalik_ozet.py
