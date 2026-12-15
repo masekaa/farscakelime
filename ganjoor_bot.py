@@ -28,12 +28,22 @@ def ganjoor_siir_cek(gecmis_idler):
     """Ganjoor API'sinden seçilen şaire ait daha önce paylaşılmamış gerçek bir şiir ve ilk 2 beytini çeker."""
     api_kok = "https://" + "api.ganjoor.net" + "/api/ganjoor"
 
-    # 1. Şairin bilgilerini ve kategori ID'sini al
-    poet_res = requests.get(f"{api_kok}/poet/{SAIR_URL_SLUG}", timeout=20)
-    poet_res.raise_for_status()
-    poet_data = poet_res.json()
-    poet_id = poet_data["poet"]["id"]
-    sair_adi_fa = poet_data["poet"]["name"]
+    # 1. Tüm şairlerin listesinden hedef şairin (örneğin /moulavi) sayısal ID'sini bul
+    poets_res = requests.get(f"{api_kok}/poets", timeout=20)
+    poets_res.raise_for_status()
+    poets_list = poets_res.json()
+
+    hedef_poet = next(
+        (p for p in poets_list if p.get("fullUrl", "").strip("/") == SAIR_URL_SLUG.strip("/")),
+        None
+    )
+
+    if not hedef_poet:
+        print(f"Hata: '{SAIR_URL_SLUG}' şairi Ganjoor listesinde bulunamadı.")
+        return None
+
+    poet_id = hedef_poet["id"]
+    sair_adi_fa = hedef_poet["name"]
 
     # 2. Daha önce paylaşılmamış ve en az 2 beyti (4 mısrası) olan şiir bulana kadar dene
     for _ in range(15):
@@ -46,7 +56,6 @@ def ganjoor_siir_cek(gecmis_idler):
             continue
 
         verses = poem.get("verses", [])
-        # Mısraları sıraya göre diz (en az 4 mısra = 2 beyit olmalı)
         misralar = [v.get("text", "").strip() for v in verses if v.get("text", "").strip()]
         if len(misralar) < 4:
             continue
