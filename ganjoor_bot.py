@@ -1,7 +1,8 @@
 import os
-import re
 import json
 import html
+import time
+import random
 import requests
 from google import genai
 from google.genai import types
@@ -10,138 +11,151 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 SIIR_TELEGRAM_TOKEN = os.environ["SIIR_TELEGRAM_TOKEN"]
 SIIR_CHAT_ID = os.environ["SIIR_CHAT_ID"]
 
-# Odaklanılacak Ganjoor şairi (moulavi, hafez, saadi, khayyam, attar, ferdousi vb.)
-SAIR_URL_SLUG = "moulavi"
-DOSYA_ADI = "gecmis_ganjoor_siirler.txt"
+# Her çalıştırmada bu şairlerin HER BİRİNDEN 1 beyit çekilir
+SAIR_LISTESI = [
+    "moulavi",   # Mevlânâ Celâleddîn-i Rûmî
+    "hafez",     # Hâfız-ı Şîrâzî
+    "saadi",     # Sâdî-i Şîrâzî
+    "khayyam",   # Ömer Hayyâm
+    "attar",     # Ferîdüddîn-i Attâr
+    "ferdousi",  # Firdevsî
+    "nezami",    # Nizâmî-i Gencevî
+    "sanaei",    # Senâî-i Gaznevî
+    "jami",      # Abdurrahmân-ı Câmî
+    "roodaki",   # Rûdekî
+    "saeb"       # Sâib-i Tebrîzî
+]
 
-def gecmis_idleri_oku():
-    if not os.path.exists(DOSYA_ADI):
-        return set()
-    with open(DOSYA_ADI, "r", encoding="utf-8") as f:
-        return {satir.strip() for satir in f if satir.strip()}
+DOSYA_ADI = "gecmis_ganjoor_beyitler.txt"
 
-def gecmise_id_ekle(siir_id):
+def gecmis_beyitleri_oku():
+    """Daha önce paylaşılan beyit anahtarlarını (örn: 12345_0) okur."""
+    kayitlar = set()
+    # Eski dosyadan kalan kayıtlar varsa onları da uyumluluk için oku
+    for dosya in [DOSYA_ADI, "gecmis_ganjoor_siirler.txt"]:
+        if os.path.exists(dosya):
+            with open(dosya, "r", encoding="utf-8") as f:
+                for satir in f:
+                    if satir.strip():
+                        kayitlar.add(satir.strip())
+    return kayitlar
+
+def gecmise_toplu_beyit_ekle(beyit_anahtarlari):
     with open(DOSYA_ADI, "a", encoding="utf-8") as f:
-        f.write(str(siir_id) + "\n")
+        for anahtar in beyit_anahtarlari:
+            f.write(str(anahtar) + "\n")
 
-def ganjoor_siir_cek(gecmis_idler):
-    """Ganjoor API'sinden seçilen şaire ait daha önce paylaşılmamış gerçek bir şiir ve ilk 2 beytini çeker."""
+def tum_sairlerden_beyit_cek(gecmis_anahtarlar):
+    """Listedeki her şairden daha önce paylaşılmamış 1 rastgele beyit çeker."""
     api_kok = "https://" + "api.ganjoor.net" + "/api/ganjoor"
 
-    # 1. Tüm şairlerin listesinden hedef şairin (örneğin /moulavi) sayısal ID'sini bul
     poets_res = requests.get(f"{api_kok}/poets", timeout=20)
     poets_res.raise_for_status()
     poets_list = poets_res.json()
 
-    hedef_poet = next(
-        (p for p in poets_list if p.get("fullUrl", "").strip("/") == SAIR_URL_SLUG.strip("/")),
-        None
-    )
+    secilen_beyitler = []
 
-    if not hedef_poet:
-        print(f"Hata: '{SAIR_URL_SLUG}' şairi Ganjoor listesinde bulunamadı.")
-        return None
-
-    poet_id = hedef_poet["id"]
-    sair_adi_fa = hedef_poet["name"]
-
-    # 2. Daha önce paylaşılmamış ve en az 2 beyti (4 mısrası) olan şiir bulana kadar dene
-    for _ in range(15):
-        rand_res = requests.get(f"{api_kok}/poem/random?poetId={poet_id}", timeout=20)
-        rand_res.raise_for_status()
-        poem = rand_res.json()
-
-        siir_id = str(poem.get("id", ""))
-        if not siir_id or siir_id in gecmis_idler:
+    for slug in SAIR_LISTESI:
+        hedef_poet = next(
+            (p for p in poets_list if p.get("fullUrl", "").strip("/") == slug),
+            None
+        )
+        if not hedef_poet:
+            print(f"Uyarı: '{slug}' şairi bulunamadı, atlanıyor.")
             continue
 
-        verses = poem.get("verses", [])
-        misralar = [v.get("text", "").strip() for v in verses if v.get("text", "").strip()]
-        if len(misralar) < 4:
-            continue
+        poet_id = hedef_poet["id"]
 
-        ilk_iki_beyit = misralar[:4]
-        baslik = poem.get("fullTitle", poem.get("title", ""))
-        return {
-            "id": siir_id,
-            "sair_fa": sair_adi_fa,
-            "baslik": baslik,
-            "beyit_1": (ilk_iki_beyit[0], ilk_iki_beyit[1]),
-            "beyit_2": (ilk_iki_beyit[2], ilk_iki_beyit[3])
-        }
+        for _ in range(12):
+            try:
+                rand_res = requests.get(f"{api_kok}/poem/random?poetId={poet_id}", timeout=15)
+                rand_res.raise_for_status()
+                poem = rand_res.json()
 
-    return None
+                siir_id = str(poem.get("id", ""))
+                if not siir_id:
+                    continue
 
-ANALIZ_SEMASI = {
+                verses = poem.get("verses", [])
+                misralar = [v.get("text", "").strip() for v in verses if v.get("text", "").strip()]
+                if len(misralar) < 2:
+                    continue
+
+                # Şiirdeki tüm beyitleri (2'şerli mısra çiftleri) çıkar
+                uygun_beyitler = []
+                toplam_beyit = len(misralar) // 2
+                for beyit_idx in range(toplam_beyit):
+                    beyit_anahtari = f"{siir_id}_{beyit_idx}"
+                    # Hem yeni beyit anahtarını hem de eski şiir-bazlı kaydı kontrol et
+                    if beyit_anahtari not in gecmis_anahtarlar and siir_id not in gecmis_anahtarlar:
+                        m1 = misralar[beyit_idx * 2]
+                        m2 = misralar[beyit_idx * 2 + 1]
+                        uygun_beyitler.append((beyit_anahtari, beyit_idx + 1, m1, m2))
+
+                if not uygun_beyitler:
+                    continue
+
+                # Paylaşılmamış beyitler arasından rastgele birini seç
+                secilen_anahtar, beyit_no, m1, m2 = random.choice(uygun_beyitler)
+
+                secilen_beyitler.append({
+                    "slug": slug,
+                    "anahtar": secilen_anahtar,
+                    "beyit_no": beyit_no,
+                    "baslik": poem.get("fullTitle", poem.get("title", "")),
+                    "misra_1": m1,
+                    "misra_2": m2
+                })
+                gecmis_anahtarlar.add(secilen_anahtar)
+                break
+            except Exception as e:
+                print(f"{slug} için şiir çekme hatası:", e)
+
+    return secilen_beyitler
+
+TOPLU_CEVIRI_SEMASI = {
     "type": "OBJECT",
     "properties": {
-        "eser_ve_sair_tr": {"type": "STRING"},
-        "beyit_1_okunus_1": {"type": "STRING"},
-        "beyit_1_okunus_2": {"type": "STRING"},
-        "beyit_1_ceviri": {"type": "STRING"},
-        "beyit_2_okunus_1": {"type": "STRING"},
-        "beyit_2_okunus_2": {"type": "STRING"},
-        "beyit_2_ceviri": {"type": "STRING"},
-        "kelime_analizi": {
+        "beyitler": {
             "type": "ARRAY",
             "items": {
                 "type": "OBJECT",
                 "properties": {
-                    "farsca_kelime": {"type": "STRING"},
-                    "okunusu": {"type": "STRING"},
-                    "ceviri": {"type": "STRING"},
-                    "kullanim_sekli": {"type": "STRING"},
-                    "kullanim_amaci": {"type": "STRING"}
+                    "slug": {"type": "STRING"},
+                    "sair_ve_eser_tr": {"type": "STRING"},
+                    "okunus_1": {"type": "STRING"},
+                    "okunus_2": {"type": "STRING"},
+                    "turkce_ceviri": {"type": "STRING"}
                 },
-                "required": ["farsca_kelime", "okunusu", "ceviri", "kullanim_sekli", "kullanim_amaci"]
+                "required": ["slug", "sair_ve_eser_tr", "okunus_1", "okunus_2", "turkce_ceviri"]
             }
         }
     },
-    "required": [
-        "eser_ve_sair_tr",
-        "beyit_1_okunus_1",
-        "beyit_1_okunus_2",
-        "beyit_1_ceviri",
-        "beyit_2_okunus_1",
-        "beyit_2_okunus_2",
-        "beyit_2_ceviri",
-        "kelime_analizi"
-    ]
+    "required": ["beyitler"]
 }
 
-def siiri_analiz_et(client, siir_verisi):
-    b1_m1, b1_m2 = siir_verisi["beyit_1"]
-    b2_m1, b2_m2 = siir_verisi["beyit_2"]
+def toplu_cevir(client, beyit_listesi):
+    """Tüm şairlerin beyitlerini tek bir Gemini API isteğinde okunuş ve çevirileriyle hazırlar."""
+    girdi_metni = ""
+    for b in beyit_listesi:
+        girdi_metni += (
+            f"Slug: {b['slug']}\n"
+            f"Farsça Başlık: {b['baslik']}\n"
+            f"Mısra 1: {b['misra_1']}\n"
+            f"Mısra 2: {b['misra_2']}\n"
+            f"---\n"
+        )
 
     sistem_talimati = (
-        "Sen klasik Fars edebiyatı ve dilbilim uzmanısın. Sana verilen iki beyti Türkçeye "
-        "doğru ve akıcı biçimde çevirir, okunuşlarını Türkçe ses kurallarına (â, î, û) göre yazar "
-        "ve bu iki beyitte geçen HER BİR KELİMEYİ (bağlaç ve edatlar dahil anlam taşıyan tüm sözcükleri) "
-        "tek tek ayırıp çevirisini, dilbilgisel kullanım şeklini ve beyitteki anlamsal/edebî amacını açıklarsın."
+        "Sen klasik Fars edebiyatı uzmanısın. Sana verilen her bir şaire ait beytin "
+        "Türkçe okunuşunu (â, î, û kullanarak) ve edebi Türkçe çevirisini eksiksiz hazırlarsın."
     )
 
     prompt = f"""
-    Ganjoor arşivinden alınan aşağıdaki şiirin başlığını ve ilk iki beytini incele:
+    Aşağıda {len(beyit_listesi)} farklı Fars şairine ait 1'er beyit verilmiştir.
+    Her biri için 'slug' değerini koruyarak şair ve eser adını Türkçe yaz, iki mısranın Türkçe okunuşunu ve beytin akıcı Türkçe çevirisini üret:
 
-    Şair / Eser Bilgisi (Farsça): {siir_verisi['baslik']}
-    
-    1. Beyit:
-    Mısra 1: {b1_m1}
-    Mısra 2: {b1_m2}
-
-    2. Beyit:
-    Mısra 1: {b2_m1}
-    Mısra 2: {b2_m2}
-
-    GÖREVLERİN:
-    1. 'eser_ve_sair_tr': Şairin ve eserin Türkçe adını yaz (örn: Mevlânâ Celâleddîn-i Rûmî - Dîvân-ı Şems).
-    2. Her iki beytin her bir mısrası için Türkçe harflerle okunuşunu ve beyit bazında Türkçe çevirisini yaz.
-    3. 'kelime_analizi': Bu 4 mısrada geçen HER KELİMEYİ sırayla listele:
-       - 'farsca_kelime': Kelimenin beyitte geçen özgün Farsça yazılışı (sadece Farsça harfler).
-       - 'okunusu': Türkçe harflerle okunuşu.
-       - 'ceviri': Türkçe karşılığı.
-       - 'kullanim_sekli': Dilbilgisel yapısı (isim, fiil kökü/çekimi, tamlama, edat, zamir eki vb. nasıl kullanıldığı).
-       - 'kullanim_amaci': Bu kelime şair tarafından beyitte hangi anlamı pekiştirmek, mecaz kurmak veya cümleyi bağlamak amacıyla kullanılmış?
+    {girdi_metni}
     """
 
     response = client.models.generate_content(
@@ -150,98 +164,87 @@ def siiri_analiz_et(client, siir_verisi):
         config=types.GenerateContentConfig(
             system_instruction=sistem_talimati,
             response_mime_type="application/json",
-            response_schema=ANALIZ_SEMASI,
+            response_schema=TOPLU_CEVIRI_SEMASI,
             temperature=0.3
         )
     )
-    return json.loads(response.text)
+    return json.loads(response.text).get("beyitler", [])
 
 def mesaj_gonder(metin):
     alan_adi = "https://" + "api." + "telegram.org"
     url = f"{alan_adi}/bot{SIIR_TELEGRAM_TOKEN}/sendMessage"
-
-    # Satır bütünlüğünü koruyarak 3800 karakterlik parçalara böl
-    parcalar = []
-    su_anki = ""
-    for satir in metin.split("\n"):
-        if len(su_anki) + len(satir) + 1 > 3800:
-            parcalar.append(su_anki)
-            su_anki = satir
-        else:
-            su_anki += ("\n" + satir) if su_anki else satir
-    if su_anki:
-        parcalar.append(su_anki)
-
-    for parca in parcalar:
-        payload = {
-            "chat_id": SIIR_CHAT_ID,
-            "text": parca,
-            "parse_mode": "HTML"
-        }
-        res = requests.post(url, json=payload)
-        if res.status_code != 200:
-            print("Telegram gönderim hatası:", res.text)
-            return False
+    payload = {
+        "chat_id": SIIR_CHAT_ID,
+        "text": metin,
+        "parse_mode": "HTML"
+    }
+    res = requests.post(url, json=payload)
+    if res.status_code != 200:
+        print("Telegram gönderim hatası:", res.text)
+        return False
     return True
 
 def main():
-    gecmis_idler = gecmis_idleri_oku()
-    siir = ganjoor_siir_cek(gecmis_idler)
+    gecmis_anahtarlar = gecmis_beyitleri_oku()
+    beyitler = tum_sairlerden_beyit_cek(gecmis_anahtarlar)
 
-    if not siir:
-        print("Ganjoor'dan yeni şiir çekilemedi.")
+    if not beyitler:
+        print("Ganjoor'dan yeni beyit çekilemedi.")
         return
 
     client = genai.Client(api_key=GEMINI_API_KEY)
     try:
-        analiz = siiri_analiz_et(client, siir)
+        ceviriler_listesi = toplu_cevir(client, beyitler)
     except Exception as e:
-        print("Gemini analiz hatası:", e)
+        print("Gemini toplu çeviri hatası:", e)
         return
 
-    b1_m1, b1_m2 = siir["beyit_1"]
-    b2_m1, b2_m2 = siir["beyit_2"]
+    ceviri_sozlugu = {c["slug"]: c for c in ceviriler_listesi}
 
-    kelime_bloklari = []
-    for k in analiz.get("kelime_analizi", []):
-        blok = (
-            f"🔹 <b>{html.escape(k['farsca_kelime'])}</b> (<i>{html.escape(k['okunusu'])}</i>) — <b>{html.escape(k['ceviri'])}</b>\n"
-            f"   • <i>Kullanım Şekli:</i> {html.escape(k['kullanim_sekli'])}\n"
-            f"   • <i>Kullanım Amacı:</i> {html.escape(k['kullanim_amaci'])}"
+    kartlar = []
+    basarili_anahtarlar = []
+
+    for b in beyitler:
+        c = ceviri_sozlugu.get(b["slug"])
+        if not c:
+            continue
+
+        kart = (
+            f"✍️ <b>{html.escape(c['sair_ve_eser_tr'])}</b> <i>({b['beyit_no']}. Beyit)</i>\n"
+            f"🕌 {html.escape(b['misra_1'])}\n"
+            f"🕌 {html.escape(b['misra_2'])}\n"
+            f"🗣️ <i>{html.escape(c['okunus_1'])}\n"
+            f"{html.escape(c['okunus_2'])}</i>\n"
+            f"📖 {html.escape(c['turkce_ceviri'])}"
         )
-        kelime_bloklari.append(blok)
+        kartlar.append(kart)
+        basarili_anahtarlar.append(b["anahtar"])
 
-    kelimeler_metni = "\n\n".join(kelime_bloklari)
+    if not kartlar:
+        print("Gönderilecek çeviri oluşturulamadı.")
+        return
 
-    mesaj = (
-        f"📜 <b>Ganjoor Klasik Şiir Okuması</b>\n"
-        f"✍️ <i>{html.escape(analiz['eser_ve_sair_tr'])}</i>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"<b>1. Beyit (Farsça):</b>\n"
-        f"{html.escape(b1_m1)}\n"
-        f"{html.escape(b1_m2)}\n\n"
-        f"🗣️ <b>Okunuşu:</b>\n"
-        f"<i>{html.escape(analiz['beyit_1_okunus_1'])}\n"
-        f"{html.escape(analiz['beyit_1_okunus_2'])}</i>\n\n"
-        f"📖 <b>Türkçe Çevirisi:</b>\n"
-        f"{html.escape(analiz['beyit_1_ceviri'])}\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"<b>2. Beyit (Farsça):</b>\n"
-        f"{html.escape(b2_m1)}\n"
-        f"{html.escape(b2_m2)}\n\n"
-        f"🗣️ <b>Okunuşu:</b>\n"
-        f"<i>{html.escape(analiz['beyit_2_okunus_1'])}\n"
-        f"{html.escape(analiz['beyit_2_okunus_2'])}</i>\n\n"
-        f"📖 <b>Türkçe Çevirisi:</b>\n"
-        f"{html.escape(analiz['beyit_2_ceviri'])}\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"🔍 <b>Kelime Kelime Çözümleme:</b>\n\n"
-        f"{kelimeler_metni}"
-    )
+    baslik_satiri = "📜 <b>Klasik Fars Şairlerinden Seçki</b>\n━━━━━━━━━━━━━━━━━━━━\n\n"
+    su_anki_mesaj = baslik_satiri
+    tum_basarili = True
 
-    if mesaj_gonder(mesaj):
-        gecmise_id_ekle(siir["id"])
-        print(f"Şiir ID {siir['id']} başarıyla gönderildi ve kaydedildi.")
+    for kart in kartlar:
+        eklenecek = kart + "\n\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        if len(su_anki_mesaj) + len(eklenecek) > 3800:
+            if not mesaj_gonder(su_anki_mesaj.strip()):
+                tum_basarili = False
+            time.sleep(1)
+            su_anki_mesaj = eklenecek
+        else:
+            su_anki_mesaj += eklenecek
+
+    if su_anki_mesaj.strip():
+        if not mesaj_gonder(su_anki_mesaj.strip()):
+            tum_basarili = False
+
+    if tum_basarili and basarili_anahtarlar:
+        gecmise_toplu_beyit_ekle(basarili_anahtarlar)
+        print(f"Toplam {len(basarili_anahtarlar)} şairin benzersiz beyti gönderildi ve kaydedildi.")
 
 if __name__ == "__main__":
     main()
