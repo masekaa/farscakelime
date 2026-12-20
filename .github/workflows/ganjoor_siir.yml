@@ -1,9 +1,6 @@
 name: Saatlik Ganjoor Siir Botu
 
 on:
-  schedule:
-    # Her saatin 30. dakikasında çalışır (diğer botla git push çakışmasını önler)
-    - cron: '30 * * * *'
   workflow_dispatch:
 
 permissions:
