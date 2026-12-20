@@ -31,9 +31,9 @@ jobs:
           SIIR_CHAT_ID: ${{ secrets.SIIR_CHAT_ID }}
         run: python ganjoor_bot.py
 
-      - name: Gecmis Siir ID Kaydet
+      - name: Gecmis Beyit Kaydet
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add gecmis_ganjoor_siirler.txt
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Yeni Ganjoor siiri kaydedildi" && git push)
+          git add gecmis_ganjoor_beyitler.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Yeni Ganjoor beyitleri kaydedildi" && git push)
