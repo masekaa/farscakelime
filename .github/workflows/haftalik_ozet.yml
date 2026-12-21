@@ -1,9 +1,7 @@
 name: Haftalik Farsca Kelime Ozeti
 
 on:
-  schedule:
-    # Her Pazar UTC 18:00 (Türkiye saati ile 21:00)
-    - cron: '0 18 * * 0'
+ 
   workflow_dispatch: # Manuel test edebilmek için
 
 jobs:
