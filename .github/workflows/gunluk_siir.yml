@@ -1,9 +1,7 @@
 name: Gunluk Farsca Siir Beyti
 
 on:
-  schedule:
-    # Her gün UTC 17:00 (Türkiye saati ile 20:00)
-    - cron: '0 17 * * *'
+  
   workflow_dispatch: # Manuel test edebilmek için
 
 permissions:
